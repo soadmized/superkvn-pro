@@ -1,11 +1,10 @@
-.PHONY: check-env check-3xui up down logs nginx-http ssl-init ssl-renew cron-install cron-remove restart gen-pass 3xui-settings 3xui-login 3xui-create-inbound 3xui-inbound-exists 3xui-ensure-inbound 3xui-export-creds 3xui-add-client 3xui-init deploy xray-up nginx-https 3xui-export-links 3xui-migrate-transport 3xui-list-inbounds test
+.PHONY: check-env check-3xui up down logs nginx-http ssl-init ssl-renew cron-install cron-remove restart gen-pass 3xui-settings 3xui-login 3xui-create-inbound 3xui-inbound-exists 3xui-ensure-inbound 3xui-export-creds 3xui-add-client 3xui-init deploy xray-up nginx-https 3xui-export-links 3xui-list-inbounds test
 
 -include .env
 export
 
-NETWORK_TRANSPORT ?= xhttp
 TLS_FINGERPRINT ?= chrome
-XUI_EXEC = docker exec -e API_BASE -e COOKIE_FILE -e CSRF_TOKEN_FILE -e DOMAIN -e NETWORK_PORT -e NETWORK_PATH -e NETWORK_TRANSPORT -e TLS_FINGERPRINT -e INBOUND_REMARK -e CLIENT_NAME $(XUI_CONTAINER) sh
+XUI_EXEC = docker exec -e API_BASE -e COOKIE_FILE -e CSRF_TOKEN_FILE -e DOMAIN -e NETWORK_PORT -e NETWORK_PATH -e TLS_FINGERPRINT -e INBOUND_REMARK -e CLIENT_NAME $(XUI_CONTAINER) sh
 
 .NOTPARALLEL:
 
@@ -35,7 +34,7 @@ check-3xui:
 xray-up: check-env
 	docker compose up -d xray
 
-# Validate or create the inbound before switching nginx to the selected transport.
+# Validate or create the inbound before starting nginx with XHTTP.
 up: check-env
 	$(MAKE) xray-up
 	$(MAKE) 3xui-init
@@ -157,21 +156,11 @@ API_BASE=http://127.0.0.1:$(UI_PORT)/$(UI_DUMMY_PATH)/$(UI_PATH)/
 3xui-export-creds: 3xui-login
 	@set -eu; umask 077; \
 	links=$$($(XUI_EXEC) /opt/superkvn/3xui-export-links.sh); \
-	printf '\nConnection links (%s):\n%s\n' "$(NETWORK_TRANSPORT)" "$$links" >> "$(CREDS_FILE)"; \
+	printf '\nConnection links (xhttp):\n%s\n' "$$links" >> "$(CREDS_FILE)"; \
 	chmod 600 "$(CREDS_FILE)"; echo 'Ссылки сохранены в $(CREDS_FILE)'
 
 3xui-add-client: 3xui-login
 	@$(XUI_EXEC) /opt/superkvn/3xui-add-client.sh
-
-# Explicit cutover; preserves UUIDs. Change NETWORK_TRANSPORT in .env first.
-3xui-migrate-transport: check-env
-	$(MAKE) xray-up
-	$(MAKE) 3xui-settings
-	$(MAKE) 3xui-login
-	@$(XUI_EXEC) /opt/superkvn/3xui-inbound.sh migrate
-	$(MAKE) nginx-https
-	$(MAKE) 3xui-export-creds
-	@echo 'Импортируйте новые ссылки на всех устройствах. UUID сохранены.'
 
 # Настройка 3x-ui
 3xui-init: check-3xui

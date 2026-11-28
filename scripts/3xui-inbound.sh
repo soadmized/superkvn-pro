@@ -25,7 +25,7 @@ case "$action" in
             exit 0
         fi
         if [ "$action" = ensure ] && [ "$(printf '%s' "$response" | jq '.obj | length')" -gt 0 ]; then
-            fail 'В панели уже есть inbound, но ни один не совпал с NETWORK_PORT/INBOUND_REMARK. Выполните make 3xui-list-inbounds и выберите существующий вход для миграции. Для отдельного нового входа используйте make 3xui-create-inbound.'
+            fail 'В панели уже есть inbound, но ни один не совпал с NETWORK_PORT/INBOUND_REMARK. Выполните make 3xui-list-inbounds и проверьте NETWORK_PORT/INBOUND_REMARK в .env. Для отдельного нового входа используйте make 3xui-create-inbound.'
         fi
         uuid=$(cat /proc/sys/kernel/random/uuid)
         payload=$(jq -nc --arg remark "$INBOUND_REMARK" --argjson port "$NETWORK_PORT" \
@@ -36,32 +36,11 @@ case "$action" in
                 limitIp:0,totalGB:0,expiryTime:0,tgId:0,reset:0}],decryption:"none",fallbacks:[]}|tojson),
              streamSettings:($stream|tojson), sniffing:({enabled:false}|tojson), tag:("inbound-"+($port|tostring))}')
         api_post add "$payload"
-        printf 'Inbound создан: %s.\n' "$NETWORK_TRANSPORT"
+        printf 'Inbound создан: xhttp.\n'
         ;;
     check)
         [ "$match_count" = 1 ] || fail 'Inbound не найден.'
         validate_inbound
         ;;
-    migrate)
-        [ "$match_count" = 1 ] || fail 'Inbound не найден.'
-        # Only migrate the plain WS/XHTTP endpoint owned by this project.
-        printf '%s' "$inbound" | jq -e --argjson port "$NETWORK_PORT" --arg path "/$NETWORK_PATH" '
-            def decoded: if type == "string" then fromjson else . end;
-            .protocol == "vless" and .enable == true and .port == $port and
-            (.streamSettings|decoded| (.security // "none") == "none" and
-                ((.network == "ws" and .wsSettings.path == $path) or
-                 (.network == "xhttp" and .xhttpSettings.path == ($path+"/"))))
-        ' >/dev/null || fail 'Миграция разрешена только для активного VLESS WS/XHTTP этого проекта без внутреннего TLS.'
-        inbound_id=$(printf '%s' "$inbound" | jq -er '.id | select(type == "number")')
-        umask 077
-        backup_dir=${BACKUP_DIR:-/etc/x-ui/transport-backups}
-        mkdir -p "$backup_dir"
-        backup=$(mktemp "$backup_dir/inbound-$inbound_id.XXXXXX")
-        printf '%s\n' "$inbound" > "$backup"
-        # Preserve clients, UUIDs, limits, counters and other inbound fields.
-        payload=$(printf '%s' "$inbound" | jq -c --argjson stream "$(transport_settings)" '.streamSettings=($stream|tojson)')
-        api_post "update/$inbound_id" "$payload"
-        printf 'Транспорт изменён на %s. Резервная копия: %s\n' "$NETWORK_TRANSPORT" "$backup"
-        ;;
-    *) fail 'Использование: 3xui-inbound.sh [list|ensure|create|check|migrate]';;
+    *) fail 'Использование: 3xui-inbound.sh [list|ensure|create|check]';;
 esac

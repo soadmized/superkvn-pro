@@ -27,6 +27,15 @@ server {
         try_files $uri $uri/ =404;
     }
 
-    # Only the VPN transport is proxied. Panel access is via SSH.
-${TRANSPORT_LOCATION}
+    location ^~ /${NETWORK_PATH}/ {
+        grpc_pass grpc://xray:${NETWORK_PORT};
+        grpc_set_header Host $host;
+        grpc_set_header X-Real-IP $remote_addr;
+        grpc_set_header X-Forwarded-For "";
+        grpc_read_timeout 3600s;
+        grpc_send_timeout 3600s;
+        grpc_socket_keepalive on;
+        client_max_body_size 0;
+        client_body_timeout 3600s;
+    }
 }
